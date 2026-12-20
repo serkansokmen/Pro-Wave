@@ -2129,6 +2129,7 @@ fn print_help() {
         "  --layout-shots <folder>   save pictures of the layout at four window sizes, then exit"
     );
     println!("  --screenshot <file.png>   save one picture of the window, then exit");
+    println!("  --bounce <out.wav> <proj> render the song offline to WAV/FLAC, no window");
     println!("  --scan-ladspa <file>      list the plug-ins in a LADSPA library, then exit (the");
     println!("                            Plugin Manager reads each library in a child process)");
     println!("  --scan-vamp <file>        list the analysers in a Vamp library, then exit");
@@ -2175,6 +2176,37 @@ fn main() -> eframe::Result {
     if flag("--help") || flag("-h") {
         print_help();
         return Ok(());
+    }
+    // `--bounce <out.wav|out.flac> <project>`: offline render, no window, no sound card.
+    if let Some(at) = all_args.iter().position(|a| a == "--bounce") {
+        let (Some(out), Some(src)) = (all_args.get(at + 1), all_args.get(at + 2)) else {
+            eprintln!("--bounce needs an output and a project: prowave --bounce out.wav song.prowave");
+            std::process::exit(2);
+        };
+        let src = std::path::Path::new(src);
+        let ctx = egui::Context::default();
+        let project = match project_io::open_project(src, &ctx) {
+            Ok((p, warnings)) => {
+                for w in warnings {
+                    eprintln!("warning: {w}");
+                }
+                p
+            }
+            Err(e) => {
+                eprintln!("cannot open {}: {e}", src.display());
+                std::process::exit(1);
+            }
+        };
+        match bounce::render_to_file(&project, std::path::Path::new(out)) {
+            Ok(secs) => {
+                println!("bounced {secs:.2}s to {}", std::path::Path::new(out).display());
+                return Ok(());
+            }
+            Err(e) => {
+                eprintln!("bounce failed: {e}");
+                std::process::exit(1);
+            }
+        }
     }
     let bench_out = bench::requested(&all_args);
     let shots_dir = bench::shots_requested(&all_args);

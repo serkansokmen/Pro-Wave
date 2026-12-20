@@ -464,6 +464,39 @@ impl Drop for Offline {
     }
 }
 
+/// `prowave --bounce out.wav project.prowave`: the whole song (from 0 to the end of its last
+/// region, plus a bar for tails) rendered offline into `out` with no window and no sound card.
+/// A `.flac` name writes FLAC; anything else WAV. Returns the seconds written.
+pub fn render_to_file(project: &Project, out: &Path) -> Result<f64, String> {
+    let end = project
+        .tracks
+        .iter()
+        .flat_map(|t| t.regions.iter())
+        .map(|r| project.region_end_beats(r))
+        .fold(0.0, f64::max)
+        + f64::from(project.sig.0.max(1));
+    let mut copy = project.clone();
+    copy.cycle = false;
+    copy.metronome = false;
+    copy.recording = false;
+    copy.counting_in = false;
+    copy.playing = false;
+    copy.position_beats = 0.0;
+    let total = frames_between(&copy, 0.0, end, OFFLINE_RATE);
+    let samples = render(copy, OFFLINE_RATE, total, &AtomicU64::new(0), &AtomicBool::new(false))?
+        .ok_or("the bounce was cancelled")?;
+    let flac = out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("flac"));
+    if flac {
+        write_flac(out, &samples, OFFLINE_RATE)
+    } else {
+        write_wav(out, &samples, OFFLINE_RATE)
+    }
+    .map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    Ok(total as f64 / f64::from(OFFLINE_RATE))
+}
+
 /// How many frames the bounce from `start_beat` to `end_beat` is at `sample_rate`, by the tempo map
 /// of `project`.
 fn frames_between(project: &Project, start_beat: f64, end_beat: f64, sample_rate: u32) -> u64 {
