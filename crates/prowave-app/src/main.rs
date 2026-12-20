@@ -2489,11 +2489,16 @@ fn main() -> eframe::Result {
             // `prowave song.prowave` opens a project; `prowave song.wav drums.aiff` imports each
             // file as an audio track (into the opened project, if any).
             // `--play` starts the transport on launch; `--piano` opens the Piano Roll.
-            // A benchmark run takes no other arguments.
-            let args: Vec<std::ffi::OsString> = if measuring {
+            // A benchmark run takes no other arguments. A `--screenshot` run keeps them (minus
+            // the flag and its file), so a script can picture a given project or import.
+            let args: Vec<std::ffi::OsString> = if bench_out.is_some() || shots_dir.is_some() {
                 Vec::new()
             } else {
-                std::env::args_os().skip(1).collect()
+                let mut rest: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+                if let Some(at) = rest.iter().position(|a| a == bench::SCREENSHOT_ARG) {
+                    rest.drain(at..(at + 2).min(rest.len()));
+                }
+                rest
             };
             let is_project = |a: &std::ffi::OsString| {
                 std::path::Path::new(a)

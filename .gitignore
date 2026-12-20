@@ -24,3 +24,7 @@ Thumbs.db
 
 # A target dir made inside crates/ by a relative CARGO_TARGET_DIR
 /crates/target
+
+# Local macOS bundle from tools/macos-install.sh
+/dist/Pro Wave.app/
+__pycache__/
